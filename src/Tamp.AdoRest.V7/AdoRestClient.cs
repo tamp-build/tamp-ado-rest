@@ -50,6 +50,9 @@ public sealed class AdoRestClient : TampApiClient
     /// <summary>Escape hatch — POST an arbitrary ADO endpoint with a JSON body and return a typed response.</summary>
     public Task<T> PostJsonRawAsync<T>(string relativeUri, object body, CancellationToken ct = default) => base.PostJsonAsync<T>(relativeUri, body, ct);
 
+    /// <summary>Escape hatch — PUT a JSON body to an arbitrary ADO endpoint and return a typed response.</summary>
+    public Task<T> PutJsonRawAsync<T>(string relativeUri, object body, CancellationToken ct = default) => base.PutJsonAsync<T>(relativeUri, body, ct);
+
     /// <summary>Escape hatch — PATCH an arbitrary ADO endpoint with a JSON body.</summary>
     public Task<T> PatchJsonRawAsync<T>(string relativeUri, object body, CancellationToken ct = default) => base.PatchJsonAsync<T>(relativeUri, body, ct);
 
@@ -60,6 +63,7 @@ public sealed class AdoRestClient : TampApiClient
     internal Task<T> GetInternal<T>(string uri, CancellationToken ct) => base.GetAsync<T>(uri, ct);
     internal Task<T> PostInternal<T>(string uri, object body, CancellationToken ct) => base.PostJsonAsync<T>(uri, body, ct);
     internal Task PostInternal(string uri, object body, CancellationToken ct) => base.PostJsonAsync(uri, body, ct);
+    internal Task<T> PutInternal<T>(string uri, object body, CancellationToken ct) => base.PutJsonAsync<T>(uri, body, ct);
     internal Task<T> PatchInternal<T>(string uri, object body, CancellationToken ct) => base.PatchJsonAsync<T>(uri, body, ct);
     internal Task<HttpResponseMessage> SendRawHttpAsync(HttpRequestMessage request, CancellationToken ct) => base.SendRawAsync(request, ct: ct);
 }
