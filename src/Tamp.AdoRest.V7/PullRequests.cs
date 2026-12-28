@@ -40,11 +40,17 @@ public sealed class PullRequestsClient
     /// PUT <c>/_apis/git/repositories/{repo}/pullrequests/{id}/reviewers/{reviewerId}</c>.
     /// Vote semantics: 10 = approved, 5 = approved with suggestions, 0 = no vote, -5 = waiting, -10 = rejected.
     /// </summary>
+    /// <remarks>
+    /// Azure DevOps lets an identity set only its own vote, so <paramref name="reviewerId"/> must be the identity that
+    /// owns the PAT. The same operation adds the identity as a reviewer if it is not one yet; for any other identity
+    /// <paramref name="vote"/> must be 0.
+    /// </remarks>
     public Task<ReviewerVote> VoteAsync(string project, string repository, int pullRequestId, string reviewerId, int vote, CancellationToken ct = default)
     {
         if (vote != 10 && vote != 5 && vote != 0 && vote != -5 && vote != -10)
             throw new ArgumentOutOfRangeException(nameof(vote), vote, "Vote must be one of: 10, 5, 0, -5, -10.");
-        return _c.PatchInternal<ReviewerVote>(
+        // PUT, not PATCH: PATCH on this URL edits only isFlagged and hasDeclined (#18).
+        return _c.PutInternal<ReviewerVote>(
             $"{Base(project, repository)}/{pullRequestId}/reviewers/{Esc(reviewerId)}?api-version=7.1",
             new VoteBody(vote), ct);
     }
@@ -84,7 +90,7 @@ public sealed record PullRequest(
 /// <summary>Simplified identity reference — ADO's full IdentityRef has more fields but build scripts rarely need them.</summary>
 public sealed record IdentityRef(string Id, string? DisplayName = null, string? UniqueName = null, string? Url = null);
 
-/// <summary>Outcome of a vote PATCH.</summary>
+/// <summary>The reviewer entry that Azure DevOps returns for a vote.</summary>
 public sealed record ReviewerVote(string Id, int Vote, bool? IsRequired);
 
 /// <summary>Merge strategies supported by ADO's "complete" path.</summary>

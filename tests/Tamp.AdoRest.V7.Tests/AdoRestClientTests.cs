@@ -182,8 +182,11 @@ public sealed class AdoRestClientTests
             responder: _ => JsonResponse(HttpStatusCode.OK, new { Id = "user-1", Vote = vote, IsRequired = false }));
         var result = await client.PullRequests.VoteAsync("Strata", "Strata", 1, "user-1", vote);
         Assert.Equal(vote, result.Vote);
-        Assert.Equal(HttpMethod.Patch, handler.Requests[0].Method);
-        Assert.Contains("/reviewers/user-1", handler.Requests[0].RequestUri!.AbsoluteUri);
+        // PUT casts a vote. PATCH on the same URL edits only isFlagged and hasDeclined (#18).
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Put, request.Method);
+        Assert.Equal(Org + "Strata/_apis/git/repositories/Strata/pullrequests/1/reviewers/user-1?api-version=7.1", request.RequestUri!.AbsoluteUri);
+        Assert.Equal($$"""{"vote":{{vote}}}""", request.Body);
     }
 
     [Theory]
@@ -434,7 +437,80 @@ public sealed class AdoRestClientTests
         Assert.Equal("Manual", data.GetProperty("creationMode").GetString());
     }
 
+    // ---- every other call's method and URI, against the 7.1 reference ----
+
+    [Fact]
+    public async Task PullRequest_Calls_Have_The_Documented_Method_And_Uri()
+    {
+        var pr = new { PullRequestId = 1, Status = "active", CreationDate = DateTime.UtcNow, Title = "x", SourceRefName = "refs/heads/x", TargetRefName = "refs/heads/main", IsDraft = false };
+        var (client, handler) = MakeClient(responder: _ => JsonResponse(HttpStatusCode.OK, pr));
+        await client.PullRequests.GetByIdAsync("P", "R", 7);
+        await client.PullRequests.CreateAsync("P", "R", "refs/heads/x", "refs/heads/main", "t");
+        await client.PullRequests.CompleteAsync("P", "R", 7, "abc");
+        handler.Responder = _ => JsonResponse(HttpStatusCode.OK, new { Value = Array.Empty<object>(), Count = 0 });
+        await client.PullRequests.ListActiveAsync("P", "R");
+        await client.PullRequests.ListActiveAsync("P", "R", top: 5);
+
+        AssertSent(handler,
+            "GET P/_apis/git/repositories/R/pullrequests/7?api-version=7.1",
+            "POST P/_apis/git/repositories/R/pullrequests?api-version=7.1",
+            "PATCH P/_apis/git/repositories/R/pullrequests/7?api-version=7.1",
+            "GET P/_apis/git/repositories/R/pullrequests?searchCriteria.status=active&api-version=7.1",
+            "GET P/_apis/git/repositories/R/pullrequests?searchCriteria.status=active&api-version=7.1&$top=5");
+    }
+
+    [Fact]
+    public async Task Build_Calls_Have_The_Documented_Method_And_Uri()
+    {
+        var build = new { Id = 9, BuildNumber = "1", Status = "completed", QueueTime = DateTime.UtcNow, Definition = new { Id = 42 }, SourceBranch = "refs/heads/main", SourceVersion = "abc" };
+        var (client, handler) = MakeClient(responder: _ => JsonResponse(HttpStatusCode.OK, build));
+        await client.Builds.QueueAsync("P", 42);
+        await client.Builds.GetByIdAsync("P", 9);
+        await client.Builds.GetLogContentAsync("P", 9, 3);
+        handler.Responder = _ => JsonResponse(HttpStatusCode.OK, new { Id = "t", ChangeId = 1, Records = Array.Empty<object>() });
+        await client.Builds.GetTimelineAsync("P", 9);
+        handler.Responder = _ => JsonResponse(HttpStatusCode.OK, new { Value = Array.Empty<object>(), Count = 0 });
+        await client.Builds.ListAsync("P", definitionId: 42, statusFilter: "completed", resultFilter: "succeeded", top: 5);
+
+        AssertSent(handler,
+            "POST P/_apis/build/builds?api-version=7.1",
+            "GET P/_apis/build/builds/9?api-version=7.1",
+            "GET P/_apis/build/builds/9/logs/3?api-version=7.1",
+            "GET P/_apis/build/builds/9/timeline?api-version=7.1",
+            "GET P/_apis/build/builds?api-version=7.1&definitions=42&statusFilter=completed&resultFilter=succeeded&$top=5");
+    }
+
+    [Fact]
+    public async Task ServiceEndpoint_Calls_Have_The_Documented_Method_And_Uri()
+    {
+        var endpoint = new { Id = "ep-1", Name = "n", Type = "azurerm", Url = "https://management.azure.com/" };
+        var (client, handler) = MakeClient(responder: _ => JsonResponse(HttpStatusCode.OK, endpoint));
+        await client.ServiceEndpoints.GetByIdAsync("P", "ep-1");
+        await client.ServiceEndpoints.CreateWifAzureRmAsync("P", "n", "sub", "sub-name", "tid", "cid");
+        handler.Responder = _ => JsonResponse(HttpStatusCode.OK, new { Value = Array.Empty<object>(), Count = 0 });
+        await client.ServiceEndpoints.ListAsync("P", type: "azurerm");
+
+        AssertSent(handler,
+            "GET P/_apis/serviceendpoint/endpoints/ep-1?api-version=7.1",
+            "POST _apis/serviceendpoint/endpoints?api-version=7.1",
+            "GET P/_apis/serviceendpoint/endpoints?api-version=7.1&type=azurerm");
+    }
+
+    private static void AssertSent(RecordingHandler handler, params string[] expected) =>
+        Assert.Equal(expected, handler.Requests.Select(r => $"{r.Method} {r.RequestUri!.AbsoluteUri.Replace(Org, "")}"));
+
     // ---- raw escape hatch ----
+
+    [Fact]
+    public async Task PutJsonRawAsync_Puts_The_Body_And_Returns_The_Typed_Response()
+    {
+        var (client, handler) = MakeClient(
+            responder: _ => JsonResponse(HttpStatusCode.OK, new { Id = "user-1", Vote = 5 }));
+        var result = await client.PutJsonRawAsync<ReviewerVote>("P/_apis/something/1?api-version=7.1", new { Flag = true });
+        Assert.Equal(5, result.Vote);
+        AssertSent(handler, "PUT P/_apis/something/1?api-version=7.1");
+        Assert.Equal("""{"flag":true}""", handler.Requests[0].Body);
+    }
 
     [Fact]
     public async Task GetRawAsync_Public_Escape_Hatch_Hits_Org_Scoped_Endpoint()

@@ -33,8 +33,8 @@ any log line that echoes the value gets scrubbed.
 | `ServiceEndpoints` | `ListAsync` (optional type filter), `GetByIdAsync`, `CreateWifAzureRmAsync` (the surface TAM-99 builds on) |
 
 Plus generic escape hatches on the client itself:
-`GetAsync<T>` · `PostJsonAsync<T>` · `PatchJsonAsync<T>` ·
-`DeleteRawAsync`.
+`GetRawAsync<T>` · `PostJsonRawAsync<T>` · `PutJsonRawAsync<T>` ·
+`PatchJsonRawAsync<T>` · `DeleteRawAsync`.
 
 ## Build-script example
 
@@ -74,7 +74,7 @@ Target ApprovePr => _ => _.Executes(async () =>
     await ado.PullRequests.VoteAsync(
         project: "Strata", repository: "Strata",
         pullRequestId: PrNumber,
-        reviewerId: ReviewerObjectId,
+        reviewerId: ReviewerObjectId, // the identity that owns the PAT: ADO lets an identity set only its own vote
         vote: 10);
 });
 ```

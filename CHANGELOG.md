@@ -4,6 +4,24 @@ All notable changes to this package are recorded here. [Keep a Changelog](https:
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28 - `VoteAsync` casts the vote
+
+### Fixed
+
+- **`PullRequests.VoteAsync` sent `PATCH`; Azure DevOps casts votes with `PUT`** (#18). On the reviewer URL, `PATCH` is a different operation that edits only `isFlagged` and `hasDeclined`. `VoteAsync` now sends `PUT`, with the same URL and body as before.
+
+  **Who was affected:** every caller of `VoteAsync`, in 0.1.0 to 0.2.0. Whether Azure DevOps refused the old request or accepted it without recording the vote has not been checked against a live organization, so do not assume that an approval cast by an earlier version was recorded.
+
+  **After upgrading:** no code change. Two rules of the `PUT` operation now apply. It adds the identity as a reviewer if it is not one yet. An identity can set only its own vote, so `reviewerId` must be the identity that owns the PAT; for any other identity the vote must be 0.
+
+### Added
+
+- `AdoRestClient.PutJsonRawAsync<T>`, the `PUT` escape hatch next to the `GET`, `POST`, `PATCH` and `DELETE` ones.
+
+### Documentation
+
+- The README named the escape hatches `GetAsync<T>`, `PostJsonAsync<T>` and `PatchJsonAsync<T>`, which are not public. They are `GetRawAsync<T>`, `PostJsonRawAsync<T>` and `PatchJsonRawAsync<T>`.
+
 ## [0.2.0] - 2026-11-20 - .NET 11 in, .NET 8 and .NET 9 out
 
 ### Changed
